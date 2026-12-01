@@ -33,7 +33,7 @@ def _open_csv(source, filename):
     """Yield dict rows from a local folder or a base URL."""
     if source and Path(source).is_dir():
         path = Path(source) / filename
-        with open(path, newline="", encoding="utf-8") as fh:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
             yield from csv.DictReader(fh)
         return
     base = (source or app_settings.COMPRESSION_SDE_URL).rstrip("/") + "/"
@@ -45,7 +45,7 @@ def _open_csv(source, filename):
         headers={"User-Agent": app_settings.COMPRESSION_USER_AGENT},
     )
     resp.raise_for_status()
-    resp.encoding = "utf-8"
+    resp.encoding = "utf-8-sig"
     yield from csv.DictReader(io.StringIO(resp.text))
 
 
