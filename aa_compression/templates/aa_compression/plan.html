@@ -1,0 +1,37 @@
+{% extends "aa_compression/base.html" %}
+
+{% block planner_main %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h4 class="mb-0">{{ plan.name }}</h4>
+            <small class="text-body-secondary">
+                {% if plan.blueprint_settings.product %}{{ plan.blueprint_settings.product }} &times;{{ plan.blueprint_settings.runs }} &middot; {% endif %}Yield {{ plan.yield_percent }}% &middot; hauling {{ plan.haul_isk_per_m3 }} ISK/m³ &middot;
+                updated {{ plan.updated|date:"Y-m-d H:i" }}
+            </small>
+        </div>
+        <div class="d-flex gap-2">
+            <form method="post" action="{% url 'aa_compression:plan_recalculate' plan.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-outline-primary btn-sm" type="submit">
+                    <i class="fa-solid fa-rotate"></i> Refresh prices
+                </button>
+            </form>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'aa_compression:plan_edit' plan.pk %}">
+                <i class="fa-solid fa-pen"></i> Edit as new
+            </a>
+            <form method="post" action="{% url 'aa_compression:plan_delete' plan.pk %}"
+                  onsubmit="return confirm('Delete this plan?');">
+                {% csrf_token %}
+                <button class="btn btn-outline-danger btn-sm" type="submit"><i class="fa-solid fa-trash"></i> Delete</button>
+            </form>
+        </div>
+    </div>
+
+    {% include "aa_compression/_result.html" %}
+
+    <details class="mb-3">
+        <summary>What you pasted</summary>
+        {% if plan.needed_text %}<pre class="border rounded p-2 mt-2 small">{{ plan.needed_text }}</pre>{% else %}<p class="small mt-2">Nothing - blueprint only.</p>{% endif %}
+        {% if plan.have_text %}<div class="small fw-semibold">Already had:</div><pre class="border rounded p-2 small">{{ plan.have_text }}</pre>{% endif %}
+    </details>
+{% endblock planner_main %}

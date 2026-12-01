@@ -1,0 +1,135 @@
+{% extends "aa_compression/base.html" %}
+
+{% block planner_main %}
+    {% if not ore_count %}
+        <div class="alert alert-warning">
+            No ore data loaded yet. An admin needs to run
+            <code>python manage.py compression_load_sde</code> once.
+        </div>
+    {% elif not blueprint_count %}
+        <div class="alert alert-info">
+            Blueprints aren't loaded yet - run <code>python manage.py compression_load_sde</code> again to enable building from a blueprint.
+        </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'aa_compression:index' %}">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+        {# ---------------- 1. What are you building ---------------- #}
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-industry"></i> <strong>1.</strong> What are you building?</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        {% include "aa_compression/_field.html" with field=form.product bold=True %}
+                        <datalist id="bp-options"></datalist>
+                    </div>
+                    <div class="col-md-2">{% include "aa_compression/_field.html" with field=form.runs %}</div>
+                    <div class="col-md-2">{% include "aa_compression/_field.html" with field=form.me %}</div>
+
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.structure %}</div>
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.rig %}</div>
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.security %}</div>
+
+                    <div class="col-12">{% include "aa_compression/_field.html" with field=form.build_components %}</div>
+                    <div class="col-md-4 bp-components">{% include "aa_compression/_field.html" with field=form.component_me %}</div>
+                    <div class="col-md-8 bp-components">{% include "aa_compression/_field.html" with field=form.component_rig %}</div>
+                </div>
+                <div class="form-text mt-2" id="bp-bonus"></div>
+            </div>
+        </div>
+
+        {# ---------------- 2. Materials ---------------- #}
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-list"></i> <strong>2.</strong> Materials &amp; hangar</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    {% include "aa_compression/_field.html" with field=form.needed_text bold=True %}
+                </div>
+                <details {% if form.have_text.value %}open{% endif %}>
+                    <summary>{{ form.have_text.label }}</summary>
+                    <div class="mt-2">{{ form.have_text }}</div>
+                    <div class="form-text">{{ form.have_text.help_text }}</div>
+                </details>
+            </div>
+        </div>
+
+        {# ---------------- 3. Refining ---------------- #}
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-recycle"></i> <strong>3.</strong> Refining &amp; buying</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.yield_percent %}</div>
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.haul_isk_per_m3 %}</div>
+                    <div class="col-md-4">{% include "aa_compression/_field.html" with field=form.name %}</div>
+                    <div class="col-12">{% include "aa_compression/_field.html" with field=form.allow_minerals %}</div>
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg mb-3" id="work-it-out">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Work it out
+        </button>
+    </form>
+
+    {% if result %}
+        {% include "aa_compression/_result.html" %}
+    {% endif %}
+{% endblock planner_main %}
+
+{% block extra_script %}
+    {{ block.super }}
+    (function () {
+        var box = document.getElementById("{{ form.product.id_for_label }}");
+        var list = document.getElementById("bp-options");
+        var timer = null;
+        box.addEventListener("input", function () {
+            clearTimeout(timer);
+            var q = box.value.trim();
+            if (q.length < 2) { list.innerHTML = ""; return; }
+            timer = setTimeout(function () {
+                fetch("{% url 'aa_compression:blueprint_search' %}?q=" + encodeURIComponent(q))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        list.innerHTML = "";
+                        data.results.forEach(function (name) {
+                            var o = document.createElement("option");
+                            o.value = name;
+                            list.appendChild(o);
+                        });
+                    });
+            }, 200);
+        });
+
+        // Show / hide component settings
+        var build = document.getElementById("{{ form.build_components.id_for_label }}");
+        function toggle() {
+            document.querySelectorAll(".bp-components").forEach(function (el) {
+                el.style.display = build.checked ? "" : "none";
+            });
+        }
+        build.addEventListener("change", toggle);
+        toggle();
+
+        // Live "total material saving" hint - same maths as the server.
+        var structures = {"station": 0, "ec": 1};
+        var rigs = {"none": 0, "t1": 2.0, "t2": 2.4};
+        var sec = {"high": 1.0, "low": 1.9, "null": 2.1};
+        var f = function (id) { return document.getElementById(id); };
+        function bonus() {
+            var me = parseInt(f("{{ form.me.id_for_label }}").value || "0", 10);
+            var s = f("{{ form.structure.id_for_label }}").value;
+            var r = f("{{ form.rig.id_for_label }}").value;
+            var z = f("{{ form.security.id_for_label }}").value;
+            var mod = (1 - me / 100) * (1 - structures[s] / 100) * (1 - rigs[r] * sec[z] / 100);
+            f("bp-bonus").textContent = "Total material reduction for the main job: " + ((1 - mod) * 100).toFixed(2) + "%";
+        }
+        ["{{ form.me.id_for_label }}", "{{ form.structure.id_for_label }}", "{{ form.rig.id_for_label }}",
+         "{{ form.security.id_for_label }}"].forEach(function (id) {
+            f(id).addEventListener("input", bonus);
+            f(id).addEventListener("change", bonus);
+        });
+        bonus();
+    })();
+{% endblock extra_script %}

@@ -1,0 +1,197 @@
+{% load compression %}
+
+{% for w in result.warnings %}
+    <div class="alert alert-warning py-2">{{ w }}</div>
+{% endfor %}
+{% if result.bad_lines %}
+    <div class="alert alert-warning py-2">
+        <strong>Couldn't read these lines</strong> (skipped):
+        <ul class="mb-0">{% for line in result.bad_lines %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+    </div>
+{% endif %}
+
+{% if not result.ok %}
+    <div class="alert alert-danger">{{ result.message }}</div>
+{% else %}
+
+    {% if result.message %}<div class="alert alert-info">{{ result.message }}</div>{% endif %}
+
+    {# ---------- blueprint breakdown ---------- #}
+    {% with bp=result.blueprint %}
+    {% if bp %}
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <img src="https://images.evetech.net/types/{{ bp.product_id }}/icon?size=32" width="24" height="24" class="me-1" alt="">
+                <strong>{{ bp.product }}</strong> &times; {{ bp.runs }} run{{ bp.runs|pluralize }}
+                <span class="text-body-secondary small ms-2">ME {{ bp.me }} &middot; {{ bp.saving_percent }}% fewer materials</span>
+            </span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-copy-target="bp-bom">
+                <i class="fa-regular fa-copy"></i> Copy full mineral list
+            </button>
+        </div>
+        <div class="card-body small">
+            <div class="mb-2 text-body-secondary">
+                {{ bp.structure }} &middot; {{ bp.rig }} &middot; {{ bp.security }}
+                {% if bp.build_components %}&middot; components at ME {{ bp.component_me }} ({{ bp.component_saving_percent }}% fewer){% endif %}
+            </div>
+            <textarea id="bp-bom" class="d-none" readonly>{{ bp.bill_of_materials }}</textarea>
+            <details>
+                <summary>Job breakdown ({{ bp.jobs|length }} job{{ bp.jobs|length|pluralize }})</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Job</th><th class="text-end">Runs</th><th class="text-end">Makes</th><th>Materials per job</th></tr></thead>
+                        <tbody>
+                        {% for job in bp.jobs %}
+                            <tr>
+                                <td class="text-nowrap">{% if forloop.first %}<strong>{{ job.product }}</strong>{% else %}{{ job.product }}{% endif %}</td>
+                                <td class="text-end">{{ job.runs|num }}</td>
+                                <td class="text-end">{{ job.makes|num }}{% if job.needed and job.makes > job.needed %} <span class="text-body-secondary">(need {{ job.needed|num }})</span>{% endif %}</td>
+                                <td>{% for m in job.materials %}{{ m.name }} {{ m.quantity|num }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {# ---------- headline numbers ---------- #}
+    {% if result.purchases %}
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="small text-body-secondary">Total to spend</div>
+                <div class="fs-4 fw-bold">{{ result.total_cost|isk }} ISK</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="small text-body-secondary">Cargo volume</div>
+                <div class="fs-4 fw-bold">{{ result.total_volume|num:0 }} m³</div>
+                {% if result.haul_cost %}<div class="small">+ {{ result.haul_cost|isk }} hauling</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="small text-body-secondary">Buying minerals outright instead</div>
+                <div class="fs-4 fw-bold">{% if result.direct_cost %}{{ result.direct_cost|isk }} ISK{% else %}-{% endif %}</div>
+                {% if result.haul_cost or result.direct_cost %}<div class="small">incl. hauling</div>{% endif %}
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100 {% if result.saving > 0 %}border-success{% endif %}"><div class="card-body">
+                <div class="small text-body-secondary">You save</div>
+                <div class="fs-4 fw-bold {% if result.saving > 0 %}text-success{% endif %}">
+                    {% if result.saving is not None %}{{ result.saving|isk }} ISK{% else %}-{% endif %}
+                </div>
+            </div></div>
+        </div>
+    </div>
+
+    {# ---------- the copy & paste list ---------- #}
+    <div class="card mb-3 border-primary">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-cart-shopping"></i> <strong>Shopping list</strong> - paste into EVE's Multibuy</span>
+            <button type="button" class="btn btn-primary btn-sm" data-copy-target="mb-all">
+                <i class="fa-regular fa-copy"></i> Copy
+            </button>
+        </div>
+        <div class="card-body">
+            <textarea id="mb-all" class="form-control font-monospace" rows="{{ result.purchases|length|add:1 }}" readonly>{{ result.multibuy }}</textarea>
+            <div class="form-text">In game: open the Market, click <em>Multibuy</em>, then <em>Import from clipboard</em>.</div>
+        </div>
+    </div>
+
+    {# ---------- breakdown ---------- #}
+    <div class="card mb-3">
+        <div class="card-header">What you're buying</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0 align-middle">
+                <thead><tr>
+                    <th>Item</th><th class="text-end">Units</th><th class="text-end">Refine batches</th>
+                    <th class="text-end">Price/unit</th><th class="text-end">Cost</th><th class="text-end">m³</th>
+                </tr></thead>
+                <tbody>
+                {% for p in result.purchases %}
+                    <tr>
+                        <td>
+                            <img src="https://images.evetech.net/types/{{ p.id }}/icon?size=32" width="24" height="24" class="me-1" alt="">
+                            {{ p.name }}
+                            {% if not p.refined %}<span class="badge text-bg-secondary ms-1">buy direct</span>{% endif %}
+                        </td>
+                        <td class="text-end">{{ p.units|num }}</td>
+                        <td class="text-end">{% if p.refined %}{{ p.batches|num }}{% else %}-{% endif %}</td>
+                        <td class="text-end">{{ p.unit_price|num:2 }}</td>
+                        <td class="text-end">{{ p.cost|isk }}</td>
+                        <td class="text-end">{{ p.volume|num:1 }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">After refining at {{ result.yield_percent }}% yield</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead><tr>
+                    <th>Material</th><th class="text-end">Still needed</th><th class="text-end">You'll get</th><th class="text-end">Spare</th>
+                </tr></thead>
+                <tbody>
+                {% for m in result.materials %}
+                    <tr>
+                        <td>{{ m.name }}</td>
+                        <td class="text-end">{{ m.needed|num }}</td>
+                        <td class="text-end">{{ m.produced|num }}</td>
+                        <td class="text-end {% if m.surplus > 0 %}text-body-secondary{% endif %}">{{ m.surplus|num }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if result.byproducts %}
+            <div class="card-footer small">
+                <strong>Bonus by-products:</strong>
+                {% for b in result.byproducts %}{{ b.name }} {{ b.quantity|num }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if result.covered_by_hangar %}
+        <div class="alert alert-success py-2">
+            Already covered by your hangar: {{ result.covered_by_hangar|join:", " }}
+        </div>
+    {% endif %}
+
+    {% if result.unavailable %}
+        <div class="alert alert-warning">
+            <strong>Not available from ore at current prices:</strong>
+            {% for u in result.unavailable %}{{ u.name }} ({{ u.quantity|num }}){% if not forloop.last %}, {% endif %}{% endfor %}
+        </div>
+    {% endif %}
+
+    {% if result.other_items %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-box"></i> Other items (can't come from ore) - buy or build these</span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-copy-target="mb-other">
+                <i class="fa-regular fa-copy"></i> Copy
+            </button>
+        </div>
+        <div class="card-body">
+            <textarea id="mb-other" class="form-control font-monospace" rows="{{ result.other_items|length|add:1 }}" readonly>{{ result.other_multibuy }}</textarea>
+            <div class="form-text">Paste into Multibuy as well, or build them yourself. Names are passed through exactly as you typed them.</div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if result.prices_as_of %}
+        <p class="small text-body-secondary">Prices from market sell orders, fetched {{ result.prices_as_of }}. The market moves - check the Multibuy total before you buy.</p>
+    {% endif %}
+{% endif %}

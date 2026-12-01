@@ -1,0 +1,55 @@
+{% extends "allianceauth/base-bs5.html" %}
+
+{% block page_title %}Compression Planner{% endblock page_title %}
+
+{% block header_nav_brand %}Compression Planner{% endblock header_nav_brand %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-9">
+            {% block planner_main %}{% endblock planner_main %}
+        </div>
+        <div class="col-lg-3">
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Your plans</span>
+                    <a class="btn btn-sm btn-success" href="{% url 'aa_compression:index' %}">
+                        <i class="fa-solid fa-plus"></i> New
+                    </a>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for p in plans %}
+                        <a href="{% url 'aa_compression:plan' p.pk %}"
+                           class="list-group-item list-group-item-action {% if plan and plan.pk == p.pk %}active{% endif %}">
+                            <div class="fw-semibold text-truncate">{{ p.name }}</div>
+                            <small class="opacity-75">{{ p.updated|date:"Y-m-d H:i" }}</small>
+                        </a>
+                    {% empty %}
+                        <div class="list-group-item text-body-secondary small">No saved plans yet.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock content %}
+
+{% block extra_script %}
+    document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            var box = document.getElementById(btn.dataset.copyTarget);
+            var text = box.value;
+            var done = function () {
+                var old = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied';
+                setTimeout(function () { btn.innerHTML = old; }, 1500);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done);
+            } else {
+                box.select();
+                document.execCommand("copy");
+                done();
+            }
+        });
+    });
+{% endblock extra_script %}
